@@ -1,99 +1,117 @@
+import string
+
 from django.contrib.sitemaps import Sitemap
-from django.urls import reverse
-from reports.models import Report, Category
-from blog.models import BlogPost
 from django.utils.text import slugify
 
-class ReportSitemap(Sitemap):
-    changefreq = "weekly"
-    priority = 0.9
+from blog.models import BlogPost
+from reports.models import Category, Report
+
+
+class MarketsNxtSitemap(Sitemap):
+    protocol = "https"
+
+    def get_domain(self, site=None):
+        return "marketsnxt.com"
+
+
+class CategoryReportSitemap(MarketsNxtSitemap):
+    """Global reports in one category (split by limit)."""
+
+    limit = 5000
+
+    def __init__(self, category_id):
+        self.category_id = category_id
 
     def items(self):
-        return Report.objects.all()
-        
-    def location(self, obj):
-        return obj.get_absolute_url()
-    
+        return (
+            Report.objects.filter(
+                category_id=self.category_id,
+                region__icontains="Global",
+            )
+            .select_related("category")
+            .order_by("id")
+        )
+
     def lastmod(self, obj):
         return obj.updated_at
 
-class CategorySitemap(Sitemap):
-    changefreq = "daily"
-    priority = 0.7
+    def location(self, obj):
+        return obj.get_absolute_url()
+
+
+class CountryReportSitemap(MarketsNxtSitemap):
+    """Country-specific reports for one region."""
+
+    limit = 5000
+
+    def __init__(self, region):
+        self.region = region
 
     def items(self):
-        return Category.objects.all()
+        return (
+            Report.objects.filter(region=self.region)
+            .select_related("category")
+            .order_by("id")
+        )
 
-    def location(self, obj):
-        return reverse('category-report-list', kwargs={'category_slug': obj.slug})
-
-class BlogSitemap(Sitemap):
-    changefreq = "weekly"
-    priority = 0.7
-
-    def items(self):
-        return BlogPost.objects.filter(is_published=True)
-
-    def location(self, obj):
-        return f'/blog/{obj.slug}/'
-    
     def lastmod(self, obj):
-        return obj.publish_date or obj.created_at
-
-class CountrySitemap(Sitemap):
-    changefreq = "weekly"
-    priority = 0.7
-
-    def items(self):
-        # Get all unique regions except "Global"
-        regions = Report.objects.values_list('region', flat=True).distinct()
-        return [slugify(r) for r in regions if r and r.lower() != 'global']
+        return obj.updated_at
 
     def location(self, obj):
-        return reverse('country-report-list', kwargs={'country_slug': obj})
+        return obj.get_absolute_url()
 
-class CountryCategorySitemap(Sitemap):
-    changefreq = "weekly"
-    priority = 0.6
+
+class BlogPostSitemap(MarketsNxtSitemap):
+    limit = 5000
 
     def items(self):
-        # Get actual region + category pairs that exist in reports
-        combos = Report.objects.exclude(region__iexact='Global').values('region', 'category__slug').distinct()
-        return combos
+        return BlogPost.objects.filter(is_published=True).order_by("id")
+
+    def lastmod(self, obj):
+        return obj.updated_at
 
     def location(self, obj):
-        return reverse('country-report-list-category', kwargs={
-            'country_slug': slugify(obj['region']),
-            'slug': obj['category__slug']
-        })
+        return obj.get_absolute_url()
 
-class StaticViewSitemap(Sitemap):
-    priority = 0.5
-    changefreq = 'monthly'
 
+class StaticSitemap(MarketsNxtSitemap):
     def items(self):
-        # Direct list of URL names to include based on client's Next.js file
-        return [
-            'home', 
-            'report-list',            # /reports/
-            'country-reports',        # /reports/country-reports/
-            'blog-list',              # /blog/
-            'pages:about', 
-            'pages:contact', 
-            'pages:consulting',
-            'pages:privacy', 
-            'pages:terms', 
-            'pages:faqs', 
-            'pages:pricing',
-            'pages:methodology',
+        items = [
+            "/",
+            "/reports/",
+            "/reports/a-z/",
+            "/reports/country-reports/",
+            "/blog/",
+            "/about/",
+            "/methodology/",
+            "/contact/",
         ]
+        for letter in string.ascii_lowercase:
+            items.append(f"/reports/a-z/{letter}/")
+        items.append("/reports/a-z/0-9/")
+        return items
 
     def location(self, item):
-        try:
-            return reverse(item)
-        except:
-            # Fallback if namespaced or named differently
-            if item == 'home': return '/'
-            if item == 'report-list': return '/reports/'
-            if item == 'blog-list': return '/blog/'
-            return f'/{item.split(":")[-1]}/'
+        return item
+
+
+def build_sitemaps():
+    maps = {"pages": StaticSitemap()}
+
+    for cat in Category.objects.all().only("id", "slug"):
+        maps[f"reports-{cat.slug}"] = CategoryReportSitemap(cat.id)
+
+    regions = (
+        Report.objects.exclude(region__icontains="Global")
+        .values_list("region", flat=True)
+        .distinct()
+    )
+    for region in regions:
+        if not region:
+            continue
+        section = f"reports-country-{slugify(region)}"
+        maps[section] = CountryReportSitemap(region)
+
+    maps["blog"] = BlogPostSitemap()
+
+    return maps

@@ -11,3 +11,4 @@ whitenoise
 requests
 django-recaptcha
 django-ckeditor-5
+redis

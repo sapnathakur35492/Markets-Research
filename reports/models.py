@@ -73,6 +73,7 @@ class Report(models.Model):
     sample_url_slug = models.CharField(max_length=500, blank=True, null=True)
     discount_url_slug = models.CharField(max_length=500, blank=True, null=True)
     inquiry_url_slug = models.CharField(max_length=500, blank=True, null=True)
+    base_slug = models.SlugField(max_length=500, blank=True, db_index=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -92,6 +93,9 @@ class Report(models.Model):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.title)
+
+        from .internal_links import derive_base_slug
+        self.base_slug = derive_base_slug(self)
         
         # Auto-generate CTAs slugs if not provided
         if not self.sample_url_slug:

@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
 {% load static %}
 {% load report_filters %}
+{% load seo_filters %}
 
-{% block title %}{{ report.meta_title|default:report.title }} - Markets NXT{% endblock %}
+{% block title %}{{ report_display_title }} | Markets NXT{% endblock %}
 
 {% block meta %}
 <meta name="robots" content="index, follow">
@@ -14,7 +15,7 @@
 <!-- Open Graph / Social Media -->
 <meta property="og:type" content="article">
 <meta property="og:url" content="{{ request.build_absolute_uri }}">
-<meta property="og:title" content="{{ report.meta_title|default:report.title }}">
+<meta property="og:title" content="{{ report_display_title }}">
 <meta property="og:description"
     content="{{ report.meta_description|default:report.summary|striptags|truncatewords:30 }}">
 {% if report.image %}
@@ -26,6 +27,41 @@
 <meta property="article:published_time" content="{{ report.publish_date|date:'c' }}">
 
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+    body .top-bar .top-contact-info { display: none !important; }
+    .report-breadcrumb {
+        font-size: 0.9rem;
+        color: #475569;
+        margin-bottom: 0.75rem;
+    }
+    .report-breadcrumb a { color: #2563eb; text-decoration: none; }
+    .report-breadcrumb a:hover { text-decoration: underline; }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://marketsnxt.com/"},
+        {"@type": "ListItem", "position": 2, "name": "Reports", "item": "https://marketsnxt.com/reports/"},
+        {"@type": "ListItem", "position": 3, "name": "{{ report.category.name|escapejs }}", "item": "https://marketsnxt.com/reports/{{ report.category.slug }}/"},
+        {"@type": "ListItem", "position": 4, "name": "{{ report_display_title|escapejs }}"}
+      ]
+    },
+    {
+      "@type": "Report",
+      "name": "{{ report_display_title|escapejs }}",
+      "description": "{{ schema_description|striptags|truncatewords:40|escapejs }}",
+      "datePublished": "{{ report.publish_date|date:'Y-m-d' }}",
+      "dateModified": "{{ report.updated_at|date:'Y-m-d' }}",
+      "publisher": {"@type": "Organization", "name": "Markets NXT", "url": "https://marketsnxt.com/"},
+      "url": "{{ request.build_absolute_uri }}"
+    }
+  ]
+}
+</script>
 {% endblock %}
 
 
@@ -115,7 +151,7 @@
     }
 
     .detail-title {
-        font-size: 1.3rem;
+        font-size: 1.7rem;
         font-weight: 700;
         line-height: 1.3;
         color: white;
@@ -286,8 +322,29 @@
         margin-top: 1.5rem !important;
     }
 
-    h1.section-header:empty {
+    h1.section-header:empty,
+    h2.section-header:empty,
+    h3.section-header:empty {
         display: none !important;
+    }
+
+    /* Task 5 demote_h1: hide empty headings that only showed the blue bar */
+    .tab-body h1:empty,
+    .tab-body h2:empty,
+    .tab-body h3:empty {
+        display: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: none !important;
+    }
+
+    .tab-body h1:empty::before,
+    .tab-body h2:empty::before,
+    .tab-body h3:empty::before,
+    .tab-body .section-header:empty::before {
+        display: none !important;
+        content: none !important;
     }
 
     .tab-body .section-header {
@@ -1517,7 +1574,14 @@
 <section class="detail-hero">
     <div class="detail-hero-inner">
 
-        <h1 class="detail-title">{{ report.title }}</h1>
+        <nav class="report-breadcrumb" aria-label="Breadcrumb">
+            <a href="{% url 'home' %}">Home</a> ›
+            <a href="{% url 'report-list' %}">Reports</a> ›
+            <a href="{{ report.category.get_absolute_url }}">{{ report.category.name }}</a> ›
+            <span>{{ report_display_title }}</span>
+        </nav>
+
+        <h1 class="detail-title">{{ report_display_title }}</h1>
         <div class="hero-meta">
             <span>ID: MR-{{ report.id }}</span>
             <span class="desktop-only">|</span>
@@ -1531,6 +1595,16 @@
 
     <!-- Left Main Content -->
     <main class="detail-main">
+        {% if regional_reports %}
+        <section class="regional-variants-box" style="margin-bottom: 1.25rem; padding: 1rem 1.25rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+            <h2 style="font-size: 1.05rem; margin: 0 0 0.75rem 0;">This market in other regions</h2>
+            <ul style="margin: 0; padding-left: 1.25rem; line-height: 1.6;">
+                {% for variant in regional_reports %}
+                <li><a href="{{ variant.get_absolute_url }}">{{ variant.region }} — {{ variant.title }}</a></li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
         <div class="tabs-header">
             <button class="tab-btn active" data-tab="description">Description</button>
             <button class="tab-btn" data-tab="segmentation">Segmentation</button>
@@ -1554,7 +1628,7 @@
                 {% if report.summary and '<h' in report.summary %} <!-- New Excel format: summary contains all sections
                     with headings. The filter handles H1 headings, H2 short-line detection, Report Highlights box,
                     Market Coverage table, and image injection. -->
-                    {{ report.summary|exclude_report_tabs|format_report_content:report }}
+                    {{ report.summary|exclude_report_tabs|format_report_content:report|demote_h1 }}
 
                     {% else %}
                     <!-- Legacy format: individual fields rendered in fixed order -->
@@ -1574,13 +1648,13 @@
                         </ul>
                     </div>
                     {% elif report.summary %}
-                    <h1 class="section-header">Market Overview</h1>
-                    {{ report.summary|safe }}
+                    <h2 class="section-header">Market Overview</h2>
+                    {{ report.summary|demote_h1 }}
                     {% endif %}
 
                     <!-- Bar Chart Image - ALWAYS after Report Highlights / Market Overview -->
                     <div style="text-align: center; margin: 3rem 0;">
-                        <img src="{% static 'images/reports/bar_chart_standard.jpg' %}" alt="Market Growth Analysis"
+                        <img src="{% static 'images/reports/bar_chart_standard.jpg' %}" alt="{{ report_chart_alt }}"
                             style="max-width: 85%; border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.1);">
                         <div style="margin-top: 1rem; font-weight: 500; color: #334155;">
                             Want Detailed Insights - <a href="{% url 'request-sample' report.slug %}"
@@ -1590,38 +1664,38 @@
 
                     <!-- Industry Snapshot -->
                     {% if report.industry_snapshot %}
-                    <h1 class="section-header">Industry Snapshot</h1>
-                    {{ report.industry_snapshot|safe }}
+                    <h2 class="section-header">Industry Snapshot</h2>
+                    {{ report.industry_snapshot|demote_h1 }}
                     {% endif %}
 
                     <!-- Key Market Growth Catalysts -->
                     {% if report.market_growth_catalysts %}
-                    <h1 class="section-header">Key Market Growth Catalysts</h1>
-                    {{ report.market_growth_catalysts|safe }}
+                    <h2 class="section-header">Key Market Growth Catalysts</h2>
+                    {{ report.market_growth_catalysts|demote_h1 }}
                     {% endif %}
 
                     <!-- Market Challenges and Constraints -->
                     {% if report.market_challenges %}
-                    <h1 class="section-header">Market Challenges and Constraints</h1>
-                    {{ report.market_challenges|safe }}
+                    <h2 class="section-header">Market Challenges and Constraints</h2>
+                    {{ report.market_challenges|demote_h1 }}
                     {% endif %}
 
                     <!-- Strategic Growth Opportunities -->
                     {% if report.strategic_opportunities %}
-                    <h1 class="section-header">Strategic Growth Opportunities</h1>
-                    {{ report.strategic_opportunities|safe }}
+                    <h2 class="section-header">Strategic Growth Opportunities</h2>
+                    {{ report.strategic_opportunities|demote_h1 }}
                     {% endif %}
 
                     <!-- Market Coverage Overview -->
                     {% if report.market_coverage %}
-                    <h1 class="section-header">Market Coverage Overview</h1>
+                    <h2 class="section-header">Market Coverage Overview</h2>
                     {{ report.market_coverage|format_market_coverage }}
                     {% endif %}
 
                     <!-- Geographic Performance Analysis -->
                     {% if report.geographic_analysis %}
-                    <h1 class="section-header">Geographic Performance Analysis</h1>
-                    {{ report.geographic_analysis|safe }}
+                    <h2 class="section-header">Geographic Performance Analysis</h2>
+                    {{ report.geographic_analysis|demote_h1 }}
                     {% endif %}
 
                     <!-- Regional Map Image or Dashboard for Country Reports -->
@@ -1641,13 +1715,13 @@
 
                     <!-- Competitive Environment Analysis -->
                     {% if report.competitive_environment %}
-                    <h1 class="section-header">Competitive Environment Analysis</h1>
-                    {{ report.competitive_environment|safe }}
+                    <h2 class="section-header">Competitive Environment Analysis</h2>
+                    {{ report.competitive_environment|demote_h1 }}
                     {% endif %}
 
                     <!-- Leading Market Participants -->
                     {% if report.leading_participants %}
-                    <h1 class="section-header">Leading Market Participants</h1>
+                    <h2 class="section-header">Leading Market Participants</h2>
                     {{ report.leading_participants|format_list }}
                     {% endif %}
 
@@ -1665,14 +1739,14 @@
 
                     <!-- Long-Term Market Perspective -->
                     {% if report.long_term_perspective %}
-                    <h1 class="section-header">Long-Term Market Perspective</h1>
-                    {{ report.long_term_perspective|safe }}
+                    <h2 class="section-header">Long-Term Market Perspective</h2>
+                    {{ report.long_term_perspective|demote_h1 }}
                     {% endif %}
 
                     <!-- Market Segmentation -->
                     {% if report.segmentation %}
-                    <h1 class="section-header" style="margin-top: 3rem;">Market Segmentation</h1>
-                    {{ report.segmentation|format_segmentation }}
+                    <h2 class="section-header" style="margin-top: 3rem;">Market Segmentation</h2>
+                    {{ report.segmentation|format_segmentation|demote_h1 }}
                     {% endif %}
 
                     {% endif %}<!-- end new-format/legacy block -->
@@ -1680,18 +1754,18 @@
                     <!-- FAQs (always at the end of Description, regardless of format) -->
                     <div class="faq-section" style="margin-top: 1.5rem;">
                         {% if report.faqs %}
-                        <h1 class="section-header">Frequently Asked Questions</h1>
+                        <h2 class="section-header">Frequently Asked Questions</h2>
                         {{ report.faqs|format_faqs }}
                         {% elif report.summary %}
                         {% with faq_content=report.summary|extract_section:'faq' %}
                         {% if faq_content %}
-                        <h1 class="section-header">Frequently Asked Questions</h1>
+                        <h2 class="section-header">Frequently Asked Questions</h2>
                         {{ faq_content|format_faqs }}
                         {% else %}
                         {# Fallback: FAQs may be stored inside the segmentation field (Excel import) #}
                         {% with seg_faq=report.segmentation|extract_faqs_from_segmentation %}
                         {% if seg_faq %}
-                        <h1 class="section-header">Frequently Asked Questions</h1>
+                        <h2 class="section-header">Frequently Asked Questions</h2>
                         {{ seg_faq|format_faqs }}
                         {% endif %}
                         {% endwith %}
@@ -1701,7 +1775,7 @@
                         {# Direct fallback: pull FAQs from segmentation field #}
                         {% with seg_faq=report.segmentation|extract_faqs_from_segmentation %}
                         {% if seg_faq %}
-                        <h1 class="section-header">Frequently Asked Questions</h1>
+                        <h2 class="section-header">Frequently Asked Questions</h2>
                         {{ seg_faq|format_faqs }}
                         {% endif %}
                         {% endwith %}
@@ -1711,9 +1785,9 @@
 
             <!-- Segmentation -->
             <div id="segmentation" class="tab-pane tab-body ck-content">
-                <h1 class="section-header">Market Segmentation</h1>
+                <h2 class="section-header">Market Segmentation</h2>
                 {% if report.segmentation %}
-                {{ report.segmentation|format_segmentation }}
+                {{ report.segmentation|format_segmentation|demote_h1 }}
                 {% elif report.summary %}
                 {% with seg_content=report.summary|extract_section:'Segmentation' %}
                 {% if seg_content %}
@@ -1729,8 +1803,8 @@
 
             <!-- Table of Contents -->
             <div id="toc" class="tab-pane tab-body ck-content">
-                <h1 class="section-header" style="border-left: 4px solid #1e3a8a; padding-left: 1rem;">Table of Contents
-                </h1>
+                <h2 class="section-header" style="border-left: 4px solid #1e3a8a; padding-left: 1rem;">Table of Contents
+                </h2>
                 <div style="margin-top: 1rem;">
                     {% if report.toc %}
                     {{ report.toc|format_toc }}
@@ -1756,150 +1830,12 @@
                 </div>
             </div>
 
-            <!-- Methodology (Restored Full Content) -->
+            <!-- Methodology -->
             <div id="methodology" class="tab-pane tab-body ck-content">
-                <h1 class="section-header">Research Framework and Methodological Approach</h1>
-
-                <!-- Main Process Flow -->
-                <div class="process-flow-container">
-                    <div class="process-step">
-                        <div class="step-circle">
-                            <i class="fas fa-database"></i>
-                        </div>
-                        <h4>Information<br>Procurement</h4>
-                    </div>
-                    <div class="step-arrow"><i class="fas fa-chevron-right"></i></div>
-                    <div class="process-step">
-                        <div class="step-circle">
-                            <i class="fas fa-chart-pie"></i>
-                        </div>
-                        <h4>Information<br>Analysis</h4>
-                    </div>
-                    <div class="step-arrow"><i class="fas fa-chevron-right"></i></div>
-                    <div class="process-step">
-                        <div class="step-circle">
-                            <i class="fas fa-check-circle"></i>
-                        </div>
-                        <h4>Market Formulation<br>& Validation</h4>
-                    </div>
-                </div>
-
-                <h1 class="section-header">Overview of Our Research Process</h1>
-                <p>MarketsNXT follows a structured, multi-stage research framework designed to ensure accuracy,
-                    reliability, and strategic relevance of every published study. Our methodology integrates globally
-                    accepted research standards with industry best practices in data collection, modeling, verification,
-                    and insight generation.</p>
-
-                <!-- Data Acquisition Grid -->
-                <h1 style="margin-top: 3rem;">1. Data Acquisition Strategy</h1>
-                <p>Robust data collection is the foundation of our analytical process. MarketsNXT employs a layered
-                    sourcing model.</p>
-
-                <div class="procurement-grid">
-                    <div class="proc-card secondary">
-                        <div class="proc-header">
-                            <i class="fas fa-book-open"></i> Secondary Research
-                        </div>
-                        <ul class="proc-list">
-                            <li>Company annual reports & SEC filings</li>
-                            <li>Industry association publications</li>
-                            <li>Technical journals & white papers</li>
-                            <li>Government databases (World Bank, OECD)</li>
-                            <li>Paid commercial databases</li>
-                        </ul>
-                    </div>
-                    <div class="proc-card primary">
-                        <div class="proc-header">
-                            <i class="fas fa-comments"></i> Primary Research
-                        </div>
-                        <ul class="proc-list">
-                            <li>KOL Interviews (CEOs, Marketing Heads)</li>
-                            <li>Surveys with industry participants</li>
-                            <li>Distributor & supplier discussions</li>
-                            <li>End-user feedback loops</li>
-                            <li>Questionnaires for gap analysis</li>
-                        </ul>
-                    </div>
-                </div>
-
-                <h1 class="section-header">Analytical Modeling and Insight Development</h1>
-                <p>After collection, datasets are processed and interpreted using multiple analytical techniques to
-                    identify baseline market values, demand patterns, growth drivers, constraints, and opportunity
-                    clusters.</p>
-
-                <!-- Pyramids Section -->
-                <h1 style="margin-top: 3rem;">2. Market Estimation Techniques</h1>
-                <p>MarketsNXT applies multiple estimation pathways to strengthen forecast accuracy.</p>
-
-                <div class="approaches-container">
-                    <!-- Bottom Up Approach -->
-                    <div class="approach-box">
-                        <h4>Bottom-up Approach</h4>
-                        <div class="pyramid-container bottom-up">
-                            <div class="pyramid-level l1"><span>Country Level Market Size</span></div>
-                            <div class="pyramid-level l2"><span>Regional Market Size</span></div>
-                            <div class="pyramid-level l3"><span>Global Market Size</span></div>
-                        </div>
-                        <p class="approach-desc">Aggregating granular demand data from country level to derive global
-                            figures.</p>
-                    </div>
-
-                    <!-- Top Down Approach -->
-                    <div class="approach-box">
-                        <h4>Top-down Approach</h4>
-                        <div class="pyramid-container top-down">
-                            <div class="pyramid-level l1"><span>Parent Market Size</span></div>
-                            <div class="pyramid-level l2"><span>Target Market Share</span></div>
-                            <div class="pyramid-level l3"><span>Segmented Market Size</span></div>
-                        </div>
-                        <p class="approach-desc">Breaking down the parent industry market to identify the target
-                            serviceable market.</p>
-                    </div>
-                </div>
-
-                <h1 class="section-header">Supply Chain Anchored Forecasting</h1>
-                <p>MarketsNXT integrates value chain intelligence into its forecasting structure to ensure commercial
-                    realism and operational alignment.</p>
-                <h4>Supply-Side Evaluation</h4>
-                <p>Revenue and capacity estimates are developed through company financial reviews, product portfolio
-                    mapping, benchmarking of competitive positioning, and commercialization tracking.</p>
-
-                <h1 class="section-header">3. Market Engineering & Validation</h1>
-                <p>Market engineering involves the triangulation of data from multiple sources to minimize errors.</p>
-
-                <div class="validation-box">
-                    <div class="v-step">
-                        <span class="v-num">01</span>
-                        <strong>Data Mining</strong>
-                        <p>Extensive gathering of raw data.</p>
-                    </div>
-                    <div class="v-line"></div>
-                    <div class="v-step">
-                        <span class="v-num">02</span>
-                        <strong>Analysis</strong>
-                        <p>Statistical regression & trend analysis.</p>
-                    </div>
-                    <div class="v-line"></div>
-                    <div class="v-step">
-                        <span class="v-num">03</span>
-                        <strong>Validation</strong>
-                        <p>Cross-verification with experts.</p>
-                    </div>
-                    <div class="v-line"></div>
-                    <div class="v-step">
-                        <span class="v-num">04</span>
-                        <strong>Final Output</strong>
-                        <p>Publication of market study.</p>
-                    </div>
-                </div>
-
-                <h1 class="section-header">Client-Centric Research Delivery</h1>
-                <p>MarketsNXT positions research delivery as a collaborative engagement rather than a static information
-                    transfer. Analysts work with clients to clarify objectives, interpret findings, and connect insights
-                    to strategic decisions.</p>
+                <h2 class="section-header">Research Methodology</h2>
+                <p>Markets NXT applies a structured framework—primary and secondary research, modeled forecasts, and expert validation—for each published study.</p>
+                <p><a href="{% url 'pages:methodology' %}">Read our full research methodology</a></p>
             </div>
-
-
 
         </div>
     </main>
@@ -1939,36 +1875,18 @@
 
         <!-- Why Choose Us Widget -->
         <div class="sidebar-widget">
-            <h1 class="section-header widget-title"
-                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Why Choose Us?</h1>
-            <div class="trust-signals">
-                <div class="trust-item">
-                    <div class="trust-icon">✓</div>
-                    <div class="trust-text">
-                        <h4>Expert Analysts</h4>
-                        <p>Industry veterans with deep domain expertise.</p>
-                    </div>
-                </div>
-                <div class="trust-item">
-                    <div class="trust-icon">✓</div>
-                    <div class="trust-text">
-                        <h4>Quality Assurance</h4>
-                        <p>Rigorous data validation & verification.</p>
-                    </div>
-                </div>
-                <div class="trust-item">
-                    <div class="trust-icon">✓</div>
-                    <div class="trust-text">
-                        <h4>24/7 Support</h4>
-                        <p>Dedicated assistance for all your queries.</p>
-                    </div>
-                </div>
-            </div>
+            <h2 class="section-header widget-title"
+                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Why Choose Us?</h2>
+            <p style="font-size: 0.92rem; line-height: 1.5; color: #475569; margin-bottom: 0.75rem;">
+                Institutional-grade market intelligence with structured validation and analyst support.
+            </p>
+            <p style="font-size: 0.92rem;"><a href="{% url 'pages:about' %}">Learn more about Markets NXT</a></p>
         </div>
 
         <!-- License / Buy Box -->
         <div class="license-box">
-            <h1 class="widget-title">Select License Type</h1>
+            <h2 class="widget-title">Select License Type</h2>
+            <p style="font-size: 0.85rem; color: #64748b; margin: 0 0 0.75rem 0;">Pick a license and proceed to secure checkout.</p>
 
             <form action="/checkout/{{ report.slug }}/single/" id="buyForm"
                 onsubmit="event.preventDefault(); window.location.href = this.action;">
@@ -2009,8 +1927,8 @@
 
         {% if related_reports %}
         <div class="sidebar-widget">
-            <h1 class="section-header widget-title"
-                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Related Reports</h1>
+            <h2 class="section-header widget-title"
+                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Related Reports</h2>
             <div class="related-reports-list">
                 {% for related in related_reports %}
                 <a href="{{ related.get_absolute_url }}" class="related-report-item">
@@ -2026,8 +1944,8 @@
         {% with players=report.leading_participants|extract_companies %}
         {% if players %}
         <div class="sidebar-widget">
-            <h1 class="section-header widget-title"
-                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Key Players Profiled</h1>
+            <h2 class="section-header widget-title"
+                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Key Players Profiled</h2>
             <div class="company-tags">
                 {% for player in players %}
                 <span class="company-tag">{{ player }}</span>
@@ -2041,8 +1959,8 @@
         <!-- Browse by Category Widget -->
         {% if all_categories %}
         <div class="sidebar-widget">
-            <h1 class="section-header widget-title"
-                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Browse by Category</h1>
+            <h2 class="section-header widget-title"
+                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Browse by Category</h2>
             <div class="categories-list">
                 {% for cat in all_categories %}
                 <a href="{{ cat.get_absolute_url }}" class="category-link">
@@ -2056,9 +1974,9 @@
 
         <!-- Support Widget -->
         <div class="sidebar-widget support-widget">
-            <h1 class="widget-title"
+            <h2 class="widget-title"
                 style="color: white !important; border-bottom-color: rgba(255,255,255,0.2) !important; margin:0 0 1rem 0 !important; font-size: 1.15rem !important;">
-                Need Assistance?</h1>
+                Need Assistance?</h2>
             <p class="support-text">Our experts are here to help you find the right market insights for your
                 business.
             </p>
@@ -2067,9 +1985,9 @@
 
         <!-- Newsletter Widget -->
         <div class="sidebar-widget newsletter-widget">
-            <h1 class="widget-title"
+            <h2 class="widget-title"
                 style="color: white !important; border-bottom-color: rgba(255,255,255,0.1) !important; margin:0 0 1rem 0 !important; font-size: 1.15rem !important;">
-                Get Market Updates</h1>
+                Get Market Updates</h2>
             <p style="font-size: 0.85rem; margin-bottom: 1rem; opacity: 0.8;">Subscribe to receive latest industry
                 insights and reports.</p>
             <form class="newsletter-form" id="newsletterForm">
@@ -2257,41 +2175,18 @@
 
         <!-- Research Methodology Widget -->
         <div class="sidebar-widget">
-            <h1 class="section-header widget-title"
-                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Research Methodology</h1>
-            <div class="methodology-preview">
-                <div class="method-item">
-                    <span class="method-icon">📊</span>
-                    <div class="method-content">
-                        <strong>Primary Research</strong>
-                        <p>Interviews with Key Opinion Leaders (KOLs), Supplier Surveys, and Industry
-                            Experts.</p>
-                    </div>
-                </div>
-                <div class="method-item">
-                    <span class="method-icon">📚</span>
-                    <div class="method-content">
-                        <strong>Secondary Research</strong>
-                        <p>Company Annual Reports, SEC Filings, Industry Associations, and Paid Databases.
-                        </p>
-                    </div>
-                </div>
-                <div class="method-item">
-                    <span class="method-icon">🛡️</span>
-                    <div class="method-content">
-                        <strong>Data Validation</strong>
-                        <p>Triangulation and market breakdown verification.</p>
-                    </div>
-                </div>
-            </div>
-            <a href="{% url 'request-sample' report.slug %}" class="sidebar-link-btn">View Full Methodology
-                →</a>
+            <h2 class="section-header widget-title"
+                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Research Methodology</h2>
+            <p style="font-size: 0.92rem; line-height: 1.5; color: #475569; margin-bottom: 0.75rem;">
+                Every report follows multi-source research, modeled forecasts, and quality validation.
+            </p>
+            <p style="font-size: 0.92rem;"><a href="{% url 'pages:methodology' %}">View our methodology</a></p>
         </div>
 
         <!-- Request Customization Widget -->
         <div class="sidebar-widget" style="background: linear-gradient(135deg, #fff 0%, #f0f9ff 100%);">
-            <h1 class="section-header widget-title"
-                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Need Specific Data?</h1>
+            <h2 class="section-header widget-title"
+                style="margin: 0 0 1rem 0 !important; font-size: 1.15rem !important;">Need Specific Data?</h2>
             <p style="font-size: 1.1rem; color: #475569; margin-bottom: 1rem; line-height: 1.6;">
                 We offer <strong>10% free customization</strong> with every report. tailoring data to your specific
                 regional or segment requirements.
@@ -2745,6 +2640,14 @@
         emailInput.addEventListener('input', function () {
             emailError.style.display = 'none';
             this.style.borderColor = '#cbd5e1';
+        });
+
+        // Remove ghost headings (blue bar only, no visible text)
+        document.querySelectorAll('.tab-body h1, .tab-body h2, .tab-body h3').forEach((el) => {
+            const text = (el.textContent || '').replace(/\u00a0|\u200b|\uFEFF/g, ' ').trim();
+            if (!text) {
+                el.remove();
+            }
         });
 
         // Fallback: Convert <p><strong>Heading</strong></p> or <p><b>Heading</b></p> to <h2>Heading</h2>

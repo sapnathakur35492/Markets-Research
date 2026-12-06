@@ -12,6 +12,7 @@ from django.conf import settings
 from django.utils.text import slugify
 from django_ckeditor_5.widgets import CKEditor5Widget
 from django.db import models
+from django.core.cache import cache
 from .models import Category, Report, ImportBatch
 from .utils import auto_format_content, parse_content_sections
 
@@ -49,6 +50,10 @@ class ReportAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('title',)}
     change_list_template = "admin/reports_changelist.html"
     actions = ['export_to_excel', 'update_price_action']
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        cache.clear()
 
     def export_to_excel(self, request, queryset):
         response = HttpResponse(content_type='text/csv')

@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% block title %}Reports – {{ letter_label }} | Markets NXT{% endblock %}
+{% block robots %}index, follow{% endblock %}
+
+{% block content %}
+<style>
+    .az-page a {
+        color: #2563eb;
+        text-decoration: none;
+    }
+    .az-page a:hover {
+        text-decoration: underline;
+        color: #1d4ed8;
+    }
+</style>
+<div class="az-page" style="max-width: 1000px; margin: 2rem auto; padding: 0 1rem;">
+    <p style="margin-bottom: 1rem;"><a href="{% url 'reports-az-index' %}">← All letters</a> ·
+        <a href="{% url 'report-list' %}">Reports home</a></p>
+    <h1 style="font-size: 1.5rem; margin-bottom: 1rem;">Reports starting with “{{ letter_label }}”</h1>
+
+    {% if is_paginated %}
+    <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 1rem;">
+        Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}
+    </p>
+    {% endif %}
+
+    <ul style="list-style: none; padding: 0; margin: 0; column-count: 1;">
+        {% for report in reports %}
+        <li style="margin-bottom: 0.45rem; break-inside: avoid;">
+            <a href="{{ report.get_absolute_url }}">{{ report.title }}</a>
+        </li>
+        {% empty %}
+        <li>No reports found for this letter.</li>
+        {% endfor %}
+    </ul>
+
+    {% if is_paginated %}
+    <nav class="pagination" style="margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+        {% if page_obj.has_previous %}
+        <a href="{% if page_obj.previous_page_number == 1 %}{% url 'reports-az-letter' letter %}{% else %}{% url 'reports-az-letter-paginated' letter page_obj.previous_page_number %}{% endif %}">Previous</a>
+        {% endif %}
+        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+        <a href="{% url 'reports-az-letter-paginated' letter page_obj.next_page_number %}">Next</a>
+        <a href="{% url 'reports-az-letter-paginated' letter page_obj.paginator.num_pages %}">Last</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

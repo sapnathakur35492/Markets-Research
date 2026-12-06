@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+
+{% block title %}Browse Reports A–Z | Markets NXT{% endblock %}
+{% block robots %}index, follow{% endblock %}
+
+{% block content %}
+<div style="max-width: 900px; margin: 2rem auto; padding: 0 1rem;">
+    <h1 style="font-size: 1.75rem; margin-bottom: 0.5rem;">Browse all reports A–Z</h1>
+    <p style="color: #64748b; margin-bottom: 1.5rem;">Jump to reports by the first letter of the title.</p>
+    <nav aria-label="Report letters" style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+        {% for letter in letters %}
+        <a href="{% url 'reports-az-letter' letter %}"
+            style="display: inline-block; min-width: 2.5rem; text-align: center; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; text-decoration: none; color: #2563eb; font-weight: 600;">
+            {% if letter == '0-9' %}0–9{% else %}{{ letter|upper }}{% endif %}
+        </a>
+        {% endfor %}
+    </nav>
+</div>
+{% endblock %}

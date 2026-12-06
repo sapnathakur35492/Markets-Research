@@ -508,7 +508,7 @@ def _render_modern_format(html_content, report_obj, is_tab_content=False):
     html_content = af_pat.sub(lambda m: _render_analyst_findings(m.group(1)), html_content)
     
     # 1. Images
-    html_content = html_content.replace('<!-- IMAGE_PLACEHOLDER_1 -->', _render_bar_chart(slug))
+    html_content = html_content.replace('<!-- IMAGE_PLACEHOLDER_1 -->', _render_bar_chart(slug, report_obj))
     
     # Only show regional map for Global reports
     if region and 'global' in region.lower():
@@ -534,7 +534,7 @@ def _render_modern_format(html_content, report_obj, is_tab_content=False):
             if len(cols) >= 2: line_data.append(f"{cols[0].strip()} | {cols[1].strip()}")
         rendered = _render_market_coverage_table(line_data)
         if is_tab_content: return f'<h2 style="color:#1e3a8a; font-weight:700; margin-top:2rem;">{m.group(1).strip()}</h2>{rendered}'
-        return f'<h1 class="section-header">{m.group(1).strip()}</h1>{rendered}'
+        return f'<h2 class="section-header">{m.group(1).strip()}</h2>{rendered}'
     html_content = t_pat.sub(t_repl, html_content)
 
     # 4. Standard Headings
@@ -549,7 +549,7 @@ def _render_modern_format(html_content, report_obj, is_tab_content=False):
         if is_tab_content and len(clean) < 45 and not any(kw in clean.lower() for kw in SECTION_KEYWORDS):
              return f'<div style="margin: 0.5rem 0 0.5rem 1.5rem; color:#475569;">• {txt}</div>'
         if is_tab_content: return f'<h2 style="color:#1e3a8a; font-weight:700; margin-top:1.5rem; margin-bottom:0.8rem;">{txt}</h2>'
-        return f'<h1 class="section-header">{txt}</h1>'
+        return f'<h2 class="section-header">{txt}</h2>'
     html_content = re.sub(r'<h2[^>]*>(.*?)</h2>', hr, html_content, flags=re.IGNORECASE | re.DOTALL)
 
     def shr(m):
@@ -757,8 +757,10 @@ def _render_analyst_findings(content):
     '''
 
 
-def _render_bar_chart(slug):
+def _render_bar_chart(slug, report_obj=None):
     """Bar chart card — Image 1 (after Report Highlights)."""
+    from reports.templatetags.seo_filters import report_chart_alt
+    chart_alt = report_chart_alt(report_obj) if report_obj else "Market size forecast chart"
     url = f'/reports/request-sample/{slug}/' if slug else '#'
     try:
         url = reverse('request-sample', kwargs={'slug': slug}) if slug else '#'
@@ -766,7 +768,7 @@ def _render_bar_chart(slug):
     return f'''
 <div style="text-align: center; margin: 2.5rem 0 0.75rem 0;">
     <div style="background:#fff; border-radius:16px; box-shadow:0 4px 24px rgba(0,0,0,0.08); display:inline-block; padding:0; overflow:hidden; max-width:92%;">
-        <img src="/static/images/reports/bar_chart_standard.jpg" alt="Market Growth Chart"
+        <img src="/static/images/reports/bar_chart_standard.jpg" alt="{chart_alt}"
              style="max-width:100%; display:block; border-radius:16px;">
     </div>
 </div>
@@ -820,7 +822,7 @@ def _render_market_coverage_table(line_data):
 def _render_report_highlights(items, h_text="Report Highlights"):
     """Premium Highlights box."""
     lis = "".join(f'<li style="display: flex; gap: 0.5rem; padding: 0.2rem 0;"><span style="color: #10b981;">✓</span><span style="color: #1e293b; font-weight: 500;">{i}</span></li>' for i in items)
-    return f'<h1 class="section-header">{h_text}</h1><div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-left: 6px solid #1e3a8a; padding: 1.5rem 2rem; border-radius: 12px; margin: 2rem 0; box-shadow: 0 4px 10px rgba(0,0,0,0.05);"><ul style="list-style: none; padding: 0; margin: 0;">{lis}</ul></div>'
+    return f'<h2 class="section-header">{h_text}</h2><div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-left: 6px solid #1e3a8a; padding: 1.5rem 2rem; border-radius: 12px; margin: 2rem 0; box-shadow: 0 4px 10px rgba(0,0,0,0.05);"><ul style="list-style: none; padding: 0; margin: 0;">{lis}</ul></div>'
 
 
 @register.filter(name='format_blog_content')

@@ -13,9 +13,6 @@ Disallow: /admin/
 Disallow: /login/
 Disallow: /wp-admin/
 Disallow: /wp-login.php
-Disallow: /reports/*/page=
-Disallow: /reports/country-reports/page=
-Disallow: /reports/country-reports/*/page=
 
 User-agent: Google-Extended
 Allow: /

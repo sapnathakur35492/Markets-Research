@@ -2,23 +2,27 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib.sitemaps.views import sitemap
-from .sitemaps import (
-    ReportSitemap, CategorySitemap, BlogSitemap,
-    StaticViewSitemap, CountrySitemap, CountryCategorySitemap
-)
+from django.contrib.sitemaps import views as sitemap_views
+from django.views.decorators.cache import cache_page
+from .sitemaps import build_sitemaps
 from django.views.generic import RedirectView, TemplateView
 from reports.views import HomeView
 from leads.views import CheckoutView
 
-sitemaps = {
-    'reports': ReportSitemap,
-    'categories': CategorySitemap,
-    'blog': BlogSitemap,
-    'static': StaticViewSitemap,
-    'countries': CountrySitemap,
-    'country_categories': CountryCategorySitemap,
-}
+SITEMAP_CACHE = cache_page(60 * 60 * 6)
+
+
+def cached_sitemap_index(request):
+    return sitemap_views.index(
+        request,
+        sitemaps=build_sitemaps(),
+        sitemap_url_name="sitemap-section",
+    )
+
+
+def cached_sitemap_section(request, section):
+    return sitemap_views.sitemap(request, sitemaps=build_sitemaps(), section=section)
+
 
 urlpatterns = [
     path('', HomeView.as_view(), name='home'), # Homepage
@@ -31,7 +35,12 @@ urlpatterns = [
     path("robots.txt", TemplateView.as_view(template_name="robots.txt", content_type="text/plain")),
     path('blog/', include('blog.urls')),
     path('', include('pages.urls')),  # Static pages
-    path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+    path("sitemap.xml", SITEMAP_CACHE(cached_sitemap_index), name="sitemap-index"),
+    path(
+        "sitemap-<section>.xml",
+        SITEMAP_CACHE(cached_sitemap_section),
+        name="sitemap-section",
+    ),
     path("ckeditor5/", include('django_ckeditor_5.urls')),
 ]
 

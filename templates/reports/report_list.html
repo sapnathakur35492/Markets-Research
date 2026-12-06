@@ -2,8 +2,8 @@
 {% load static %}
 
 
-{% block title %}Browse Reports - Markets NXT{% endblock %}
-{% block robots %}{% if noindex %}noindex, nofollow{% else %}index, follow{% endif %}{% endblock %}
+{% block title %}{% if document_title %}{{ document_title }}{% elif category_obj %}{{ category_obj.name }} Market Reports | Markets NXT{% elif page_title %}{{ page_title }} | Markets NXT{% else %}Browse Reports - Markets NXT{% endif %}{% endblock %}
+{% block robots %}index, follow{% endblock %}
 
 {% block content %}
 <style>
@@ -613,6 +613,9 @@
             <h2>Market Research Reports</h2>
             <p>Explore our extensive library of {{ total_reports_count }} market intelligence reports.</p>
             {% endif %}
+            <p style="margin-top: 0.75rem; font-size: 0.95rem;">
+                <a href="{% url 'reports-az-index' %}">Browse all reports A–Z</a>
+            </p>
 
             <!-- Modern Search embedded in header -->
             <form method="get" action="" class="reports-search-form"
@@ -673,6 +676,7 @@
         <!-- Segmented Numeric Pagination -->
         {% if is_paginated %}
         <div class="pagination-container">
+            <nav class="pagination">
             <div class="pagination-group">
 
 
@@ -692,7 +696,7 @@
                 {% for num in page_obj.paginator.page_range %}
                 {% if page_obj.number == num %}
                 <span class="page-item active">{{ num }}</span>
-                {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %} <a
+                {% elif num >= page_obj.number|add:'-2' and num <= page_obj.number|add:'2' %} <a
                     href="{% if num == 1 %}{% if page_url_name == 'country-report-list-category-paginated' %}{% url 'country-report-list-category' country_slug category_slug %}{% elif page_url_name == 'country-report-list-paginated' %}{% url 'country-report-list' country_slug %}{% elif page_url_name == 'country-reports-paginated' %}{% url 'country-reports' %}{% elif page_url_name == 'global-report-list-category-paginated' %}{% url 'global-report-list-category' category_slug %}{% elif page_url_name == 'global-report-list-paginated' %}{% url 'global-report-list' %}{% elif page_url_name == 'category-report-list-paginated' %}{% url 'category-report-list' category_slug %}{% else %}{% url 'report-list' %}{% endif %}{% else %}{% if page_url_name == 'country-report-list-category-paginated' %}{% url 'country-report-list-category-paginated' country_slug category_slug num %}{% elif page_url_name == 'country-report-list-paginated' %}{% url 'country-report-list-paginated' country_slug num %}{% elif page_url_name == 'country-reports-paginated' %}{% url 'country-reports-paginated' num %}{% elif page_url_name == 'global-report-list-category-paginated' %}{% url 'global-report-list-category-paginated' category_slug num %}{% elif page_url_name == 'global-report-list-paginated' %}{% url 'global-report-list-paginated' num %}{% elif page_url_name == 'category-report-list-paginated' %}{% url 'category-report-list-paginated' category_slug num %}{% else %}{% url 'report-list-paginated' num %}{% endif %}{% endif %}{% if search_query %}?q={{ search_query }}{% endif %}"
                     class="page-item">
                     {{ num }}
@@ -711,6 +715,7 @@
                     <span class="page-item disabled">Last</span>
                     {% endif %}
             </div>
+            </nav>
         </div>
         {% endif %}
 

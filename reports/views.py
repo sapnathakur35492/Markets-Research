@@ -7,6 +7,14 @@ from rest_framework.pagination import PageNumberPagination
 from django.views.generic import TemplateView, DetailView, ListView
 from django.db.models import Count
 from django.conf import settings
+from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+from django.http import Http404
+from .templatetags.seo_filters import build_report_display_title, report_chart_alt
+from .internal_links import (
+    AZ_LETTERS,
+    get_related_reports,
+    get_regional_variants,
+)
 
 class StandardResultsSetPagination(PageNumberPagination):
     page_size = 20
@@ -33,7 +41,21 @@ class ReportListView(ListView):
     model = Report
     template_name = "reports/report_list.html"
     context_object_name = "reports"
-    paginate_by = 10
+    paginate_by = 50
+
+    def paginate_queryset(self, queryset, page_size):
+        """Out-of-range page numbers return 404 (not empty page 1)."""
+        paginator = Paginator(queryset, page_size)
+        page = self.kwargs.get(self.page_kwarg) or self.request.GET.get(self.page_kwarg) or 1
+        try:
+            page_number = int(page)
+        except (TypeError, ValueError):
+            raise Http404
+        try:
+            page_obj = paginator.page(page_number)
+        except (EmptyPage, PageNotAnInteger):
+            raise Http404
+        return (paginator, page_obj, page_obj.object_list, page_obj.has_other_pages())
 
     def get_queryset(self):
         # Category from URL slug (new SEO format)
@@ -51,7 +73,7 @@ class ReportListView(ListView):
         if q:
             queryset = queryset.filter(Q(title__icontains=q) | Q(summary__icontains=q))
             
-        return queryset.order_by('-publish_date')
+        return queryset.order_by('-publish_date', '-id')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -82,15 +104,21 @@ class ReportListView(ListView):
         else:
             context['total_reports_count'] = self.get_queryset().count()
         
-        # Noindex for paginated pages (page 2, 3, etc.)
-        page = self.request.GET.get('page') or self.kwargs.get('page')
-        if page and str(page) != '1':
-            context['noindex'] = True
-            
         context['recaptcha_public_key'] = settings.RECAPTCHA_PUBLIC_KEY
         
-        # SEO: Canonical URL (Clean URL without query parameters)
+        # SEO: Canonical URL points to this page (page 1, 2, 3…)
         context['canonical_url'] = self.request.build_absolute_uri(self.request.path)
+
+        page_obj = context.get('page_obj')
+        if page_obj and page_obj.number > 1:
+            if context.get('category_obj'):
+                context['document_title'] = (
+                    f"{context['category_obj'].name} Market Reports – Page {page_obj.number} | Markets NXT"
+                )
+            elif context.get('page_title'):
+                context['document_title'] = (
+                    f"{context['page_title']} – Page {page_obj.number} | Markets NXT"
+                )
         return context
 
 from django.shortcuts import get_object_or_404, redirect
@@ -149,7 +177,7 @@ class GlobalReportListView(ReportListView):
         q = self.request.GET.get('q')
         if q:
             queryset = queryset.filter(Q(title__icontains=q) | Q(summary__icontains=q))
-        return queryset.order_by('-publish_date')
+        return queryset.order_by('-publish_date', '-id')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -169,13 +197,14 @@ class ReportDetailView(DetailView):
     template_name = "reports/report_detail.html"
     context_object_name = "report"
 
+    def get_queryset(self):
+        return Report.objects.select_related('category')
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['lead_form'] = LeadForm()
-        # Add related reports from the same category, excluding current report
-        context['related_reports'] = Report.objects.filter(
-            category=self.object.category
-        ).exclude(id=self.object.id).order_by('-publish_date')[:6]
+        context['related_reports'] = get_related_reports(self.object, limit=15)
+        context['regional_reports'] = get_regional_variants(self.object)
         
         # Add categories for sidebar navigation
         context['all_categories'] = Category.objects.annotate(
@@ -188,6 +217,13 @@ class ReportDetailView(DetailView):
         context['country_slug'] = self.kwargs.get('country_slug', slugify(self.object.region or ''))
         
         context['recaptcha_public_key'] = settings.RECAPTCHA_PUBLIC_KEY
+
+        context['report_display_title'] = build_report_display_title(self.object)
+        context['report_chart_alt'] = report_chart_alt(self.object)
+        context['schema_description'] = (
+            self.object.meta_description
+            or self.object.summary
+        )
 
         # SEO: Canonical URL
         context['canonical_url'] = self.request.build_absolute_uri(self.object.get_absolute_url())
@@ -252,7 +288,7 @@ class CountryReportListView(ReportListView):
             queryset = queryset.filter(category__slug=cat_slug)
 
         self.resolved_region = matched_region # Store for context
-        return queryset.order_by('-publish_date')
+        return queryset.order_by('-publish_date', '-id')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -292,6 +328,63 @@ class ReportMethodologyView(DetailView):
         ).filter(report_count__gt=0).order_by('name')
         
         return context
+
+class ReportAzIndexView(TemplateView):
+    template_name = "reports/az_index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["letters"] = AZ_LETTERS
+        context["canonical_url"] = self.request.build_absolute_uri("/reports/a-z/")
+        return context
+
+
+class ReportAzListView(ListView):
+    model = Report
+    template_name = "reports/az.html"
+    context_object_name = "reports"
+    paginate_by = 50
+
+    def dispatch(self, request, *args, **kwargs):
+        letter = kwargs.get("letter", "").lower()
+        if letter not in AZ_LETTERS:
+            raise Http404
+        return super().dispatch(request, *args, **kwargs)
+
+    def paginate_queryset(self, queryset, page_size):
+        paginator = Paginator(queryset, page_size)
+        page = self.kwargs.get(self.page_kwarg) or self.request.GET.get(self.page_kwarg) or 1
+        try:
+            page_number = int(page)
+        except (TypeError, ValueError):
+            raise Http404
+        try:
+            page_obj = paginator.page(page_number)
+        except (EmptyPage, PageNotAnInteger):
+            raise Http404
+        return (paginator, page_obj, page_obj.object_list, page_obj.has_other_pages())
+
+    def get_queryset(self):
+        letter = self.kwargs.get("letter", "").lower()
+        qs = Report.objects.select_related("category").all()
+        if letter == "0-9":
+            digit_q = Q()
+            for digit in "0123456789":
+                digit_q |= Q(title__istartswith=digit)
+            qs = qs.filter(digit_q)
+        else:
+            qs = qs.filter(title__istartswith=letter)
+        return qs.order_by("title", "id")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        letter = self.kwargs.get("letter", "").lower()
+        context["letter"] = letter
+        context["letter_label"] = letter.upper() if letter != "0-9" else "0-9"
+        context["page_url_name"] = "reports-az-letter-paginated"
+        context["canonical_url"] = self.request.build_absolute_uri(self.request.path)
+        return context
+
 
 class CategoryListAPIView(generics.ListAPIView):
     queryset = Category.objects.all()
