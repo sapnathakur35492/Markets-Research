@@ -471,6 +471,25 @@ def format_tab_content(content, report_obj=None):
     content = _sanitize_html(content)
     return _render_modern_format(content, report_obj, is_tab_content=True)
 
+def _trim_marker_wrapper(content, marker_start):
+    """Cut before a tab marker without leaving an open heading.
+
+    Excel content often stores the marker as <h1><!-- TOC_START --></h1>.
+    Cutting at the marker text leaves <h1><!-- , and that unclosed heading
+    wraps everything after it — including images — so the heading's blue
+    left border runs down the image.
+    """
+    cut = content[:marker_start]
+    wrapped = re.search(r'<h[1-6][^>]*>\s*<!--\s*$', cut, flags=re.IGNORECASE)
+    if wrapped:
+        return cut[:wrapped.start()]
+    comment = re.search(r'<!--\s*$', cut)
+    if comment:
+        cut = cut[:comment.start()]
+        cut = re.sub(r'<h[1-6][^>]*>\s*$', '', cut, flags=re.IGNORECASE)
+    return cut
+
+
 @register.filter(name='exclude_report_tabs')
 def exclude_report_tabs(content):
     """Truncates content before TOC/Segmentation/Methodology/FAQs."""
@@ -487,7 +506,8 @@ def exclude_report_tabs(content):
     ]
     for p in markers:
         m = re.search(p, content, re.IGNORECASE)
-        if m: return content[:m.start()]
+        if m:
+            return _trim_marker_wrapper(content, m.start())
     # 2. Header Check (Fallback)
     tab_keywords = ['table of content', 'market segmentation', 'methodology', 'toc', 'faq', 'q&a']
     h_pattern = re.compile(r'<h[1-6][^>]*>(.*?(?:' + '|'.join(tab_keywords) + r').*?)</h[1-6]>', re.IGNORECASE)
