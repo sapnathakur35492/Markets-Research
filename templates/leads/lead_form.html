@@ -177,9 +177,10 @@
         border-radius: 12px;
         box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.2);
         overflow: hidden;
-        width: 70%;
+        width: 100%;
+        max-width: 640px;
         margin-left: auto;
-        /* Pushes the form to the right */
+        box-sizing: border-box;
         padding: 2.5rem;
         position: relative;
         color: white;
@@ -213,6 +214,7 @@
         align-items: center;
         margin-bottom: 0.8rem;
         gap: 1rem;
+        min-width: 0;
     }
 
     .form-label {
@@ -254,8 +256,11 @@
 
     /* Stylish Input Fields */
     .form-control {
-        flex: 0 0 400px;
-        width: 400px !important;
+        flex: 1 1 auto;
+        width: 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
         background: #ffffff !important;
         border: 1px solid #334155 !important;
         padding: 0.55rem 0.9rem !important;
@@ -357,8 +362,10 @@
 
     /* ITI overrides */
     .iti {
-        width: 400px !important;
-        flex: 0 0 400px;
+        width: 100% !important;
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: 100%;
     }
 
     .iti__country-list {
@@ -406,9 +413,18 @@
     }
 
     /* Country ITI - full width */
+    #country-iti-wrap,
+    #phone-iti-wrap {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+
     #country-iti-wrap .iti {
-        width: 400px !important;
-        flex: 0 0 400px;
+        width: 100% !important;
+        flex: 1 1 auto;
+        min-width: 0;
     }
 
     #country-iti-wrap .form-control {
@@ -710,7 +726,7 @@
             <!-- Country -->
             <div class="form-group">
                 <label class="form-label">Country</label>
-                <div id="country-iti-wrap" style="flex: 0 0 400px; width: 400px;">
+                <div id="country-iti-wrap">
                     {{ form.country }}
                 </div>
             </div>
@@ -723,7 +739,7 @@
             <!-- Phone -->
             <div class="form-group">
                 <label class="form-label">Work Phone</label>
-                <div id="phone-iti-wrap" style="flex: 0 0 400px; width: 400px;">
+                <div id="phone-iti-wrap">
                     {{ form.phone }}
                 </div>
             </div>
